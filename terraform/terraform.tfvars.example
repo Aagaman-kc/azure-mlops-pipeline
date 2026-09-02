@@ -1,0 +1,4 @@
+resource_group_name = "rg-mlops-dev"
+vnet_name           = "vnet-mlops-dev"
+location            = "eastus"
+environment         = "dev"
