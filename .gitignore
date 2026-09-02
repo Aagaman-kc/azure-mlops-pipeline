@@ -17,6 +17,8 @@ crash.log
 *.key
 *.secret
 note.md
+agent.md
+AGENTS.md
 
 # Python
 __pycache__/
