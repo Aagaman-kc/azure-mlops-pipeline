@@ -54,4 +54,19 @@ resource "azurerm_subnet" "postgresql" {
   resource_group_name = azurerm_resource_group.rg.name
   virtual_network_name = azurerm_virtual_network.vnet.name
   address_prefixes = [var.subnet_pg_prefix]
+
+  delegation {
+    name = "fs"
+    service_delegation {
+      name = "Microsoft.DBforPostgreSQL/flexibleServers"
+      actions = [
+        "Microsoft.Network/virtualNetworks/subnets/join/action"
+      ]
+    }
+  }
 }
+# delegation is telling azure " this subnet is reserve for this specific azure service"
+# service_delegation refers to which service?
+# microsoft.dbforpostfesql/flexibleservers - azure db for postgresql flexible server
+# action - what is the service allowed to do with the subnet
+# subnets/join/action - postgresql is allowed to join/use this subnet

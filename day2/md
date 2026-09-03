@@ -1,0 +1,620 @@
+Read the AGENTS.md to understand the project task you have to do.......
+
+we will extend terraform configuration to provision four azure services needed for mlops pipeline:-
+
+Azure Machine Learning Workspace – central hub for training, experiment tracking, model registry, and compute management.
+
+Azure Kubernetes Service (AKS) – cluster where we'll deploy the model API (inference service) using blue/green rollout.
+
+Azure Container Registry (ACR) – private registry to store Docker images for the model API.
+
+Azure PostgreSQL Flexible Server – database (optional, but part of the plan; can be used for metadata or app data).
+
+
+
+
+
+
+
+Azure ML Workspace is the heart of MLOps on Azure: it manages data, compute, training jobs, and model lifecycle.
+
+AKS provides a scalable, Kubernetes-based platform to serve models with high availability and controlled rollouts.
+
+ACR stores container images (e.g., the Flask/FastAPI inference server). It integrates with AKS and Azure ML.
+
+PostgreSQL can store application data (e.g., request logs, user info). We'll use it to demonstrate database integration, but it's not strictly required for the ML pipeline. We'll include it because the project plan calls for it, and it's a good learning opportunity.
+
+
+
+
+
+PS C:\major_projects> az provider list --query "[?registrationState=='Registered']" -o table
+Namespace                          RegistrationState    RegistrationPolicy
+---------------------------------  -------------------  --------------------
+Microsoft.Storage                  Registered           RegistrationRequired
+Microsoft.Network                  Registered           RegistrationRequired
+Microsoft.Compute                  Registered           RegistrationRequired
+Microsoft.Advisor                  Registered           RegistrationRequired
+Microsoft.Maintenance              Registered           RegistrationRequired
+Microsoft.Maps                     Registered           RegistrationRequired
+Microsoft.RecoveryServices         Registered           RegistrationRequired
+Microsoft.OperationsManagement     Registered           RegistrationRequired
+Microsoft.StreamAnalytics          Registered           RegistrationRequired
+Microsoft.Databricks               Registered           RegistrationRequired
+Microsoft.ServiceBus               Registered           RegistrationRequired
+Microsoft.AppPlatform              Registered           RegistrationRequired
+Microsoft.DevTestLab               Registered           RegistrationRequired
+microsoft.insights                 Registered           RegistrationRequired
+Microsoft.MachineLearningServices  Registered           RegistrationRequired
+Microsoft.Kusto                    Registered           RegistrationRequired
+Microsoft.EventGrid                Registered           RegistrationRequired
+Microsoft.Cache                    Registered           RegistrationRequired
+Microsoft.ManagedIdentity          Registered           RegistrationRequired
+Microsoft.HealthcareApis           Registered           RegistrationRequired
+Microsoft.Cdn                      Registered           RegistrationRequired
+Microsoft.Logic                    Registered           RegistrationRequired
+Microsoft.Relay                    Registered           RegistrationRequired
+Microsoft.DataLakeAnalytics        Registered           RegistrationRequired
+Microsoft.ContainerRegistry        Registered           RegistrationRequired
+Microsoft.AVS                      Registered           RegistrationRequired
+Microsoft.Sql                      Registered           RegistrationRequired
+Microsoft.ResourceHealth           Registered           RegistrationRequired
+Microsoft.Security                 Registered           RegistrationRequired
+Microsoft.Search                   Registered           RegistrationRequired
+Microsoft.Devices                  Registered           RegistrationRequired
+Microsoft.DBforMariaDB             Registered           RegistrationRequired
+Microsoft.DataFactory              Registered           RegistrationRequired
+Microsoft.AppConfiguration         Registered           RegistrationRequired
+Microsoft.CustomProviders          Registered           RegistrationRequired
+Microsoft.ContainerService         Registered           RegistrationRequired
+Microsoft.DataMigration            Registered           RegistrationRequired
+Microsoft.NotificationHubs         Registered           RegistrationRequired
+Microsoft.DataLakeStore            Registered           RegistrationRequired
+Microsoft.BotService               Registered           RegistrationRequired
+Microsoft.DocumentDB               Registered           RegistrationRequired
+Microsoft.ManagedServices          Registered           RegistrationRequired
+Microsoft.DesktopVirtualization    Registered           RegistrationRequired
+Microsoft.CognitiveServices        Registered           RegistrationRequired
+Microsoft.Management               Registered           RegistrationRequired
+Microsoft.Automation               Registered           RegistrationRequired
+Microsoft.Blueprint                Registered           RegistrationRequired
+Microsoft.KeyVault                 Registered           RegistrationRequired
+Microsoft.HDInsight                Registered           RegistrationRequired
+Microsoft.ServiceFabric            Registered           RegistrationRequired
+Microsoft.SecurityInsights         Registered           RegistrationRequired
+Microsoft.EventHub                 Registered           RegistrationRequired
+Microsoft.DataProtection           Registered           RegistrationRequired
+Microsoft.DBforMySQL               Registered           RegistrationRequired
+Microsoft.ApiManagement            Registered           RegistrationRequired
+Microsoft.PowerBIDedicated         Registered           RegistrationRequired
+Microsoft.OperationalInsights      Registered           RegistrationRequired
+Microsoft.DBforPostgreSQL          Registered           RegistrationRequired
+Microsoft.SignalRService           Registered           RegistrationRequired
+Microsoft.ContainerInstance        Registered           RegistrationRequired
+Microsoft.Web                      Registered           RegistrationRequired
+Microsoft.GuestConfiguration       Registered           RegistrationRequired
+Microsoft.PolicyInsights           Registered           RegistrationRequired
+Microsoft.ADHybridHealthService    Registered           RegistrationFree
+Microsoft.Authorization            Registered           RegistrationFree
+Microsoft.Billing                  Registered           RegistrationFree
+Microsoft.ChangeSafety             Registered           RegistrationFree
+Microsoft.Commerce                 Registered           RegistrationFree
+Microsoft.Consumption              Registered           RegistrationFree
+Microsoft.CostManagement           Registered           RegistrationFree
+Microsoft.Features                 Registered           RegistrationFree
+Microsoft.MarketplaceOrdering      Registered           RegistrationFree
+Microsoft.Portal                   Registered           RegistrationFree
+Microsoft.ResourceGraph            Registered           RegistrationFree
+Microsoft.ResourceIntelligence     Registered           RegistrationFree
+Microsoft.ResourceNotifications    Registered           RegistrationFree
+Microsoft.Resources                Registered           RegistrationFree
+Microsoft.SerialConsole            Registered           RegistrationFree
+microsoft.support                  Registered           RegistrationFree
+PS C:\major_projects> az provider register --namespace Microsoft.ContainerService
+
+
+[Internet]
+    │
+[Virtual Network (vnet-mlops-dev)]
+    ├── Subnet: aks-subnet          → AKS cluster (node pool)
+    ├── Subnet: ml-subnet           → Azure ML compute (when we create it later)
+    └── Subnet: postgresql-subnet   → PostgreSQL Flexible Server (private endpoint)
+
+
+provider.tf – Add data source for current Azure client
+We need the Azure tenant ID for Key Vault. Add this at the end of provider.tf:
+
+hcl
+data "azurerm_client_config" "current" {}
+
+
+
+
+
+
+
+# then we will update main.tf  resiurce subent for postgresql by adding delefgation
+
+# subent for azure postgresql database
+resource "azurerm_subnet" "postgresql" {
+  name = "postgresql-subnet"
+  resource_group_name = azurerm_resource_group.rg.name
+  virtual_network_name = azurerm_virtual_network.vnet.name
+  address_prefixes = [var.subnet_pg_prefix]
+
+  delegation {
+    name = "fs"
+    service_delegation {
+      name = "Microsoft.DBforPostgreSQL/flexibleServers"
+      actions = [
+        "Microsoft.Network/virtualNetworks/subnets/join/action"
+      ]
+    }
+  }
+}
+# delegation is telling azure " this subnet is reserve for this specific azure service"
+# service_delegation refers to which service?
+# microsoft.dbforpostfesql/flexibleservers - azure db for postgresql flexible server
+# action - what is the service allowed to do with the subnet
+# subnets/join/action - postgresql is allowed to join/use this subnet
+
+
+....we have created the machine_learning.tf then.
+# Random string for unique names (Key Vault, Storage Account)
+resource "random_string" "suffix" {
+  length  = 6
+  special = false
+  upper   = false
+}
+
+# Application Insights for monitoring Azure ML
+resource "azurerm_application_insights" "appinsights" {
+  name                = "appi-${var.environment}"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  application_type    = "web"
+}
+
+# Key Vault to store secrets (Azure ML requires it)
+resource "azurerm_key_vault" "kv" {
+  name                       = "kv-${var.environment}-${random_string.suffix.result}"
+  location                   = azurerm_resource_group.rg.location
+  resource_group_name        = azurerm_resource_group.rg.name
+  tenant_id                  = data.azurerm_client_config.current.tenant_id
+  sku_name                   = "standard"
+  purge_protection_enabled   = false
+}
+
+# Storage Account for ML artifacts
+resource "azurerm_storage_account" "mlstorage" {
+  name                     = "stml${var.environment}${random_string.suffix.result}"
+  location                 = azurerm_resource_group.rg.location
+  resource_group_name      = azurerm_resource_group.rg.name
+  account_tier             = "Standard"
+  account_replication_type = "LRS"
+}
+
+# Azure Machine Learning Workspace
+resource "azurerm_machine_learning_workspace" "mlw" {
+  name                          = "mlw-${var.environment}"
+  location                      = azurerm_resource_group.rg.location
+  resource_group_name           = azurerm_resource_group.rg.name
+  application_insights_id       = azurerm_application_insights.appinsights.id
+  key_vault_id                  = azurerm_key_vault.kv.id
+  storage_account_id            = azurerm_storage_account.mlstorage.id
+
+  identity {
+    type = "SystemAssigned"
+  }
+
+  tags = {
+    Environment = var.environment
+  }
+}.......Big picture
+                 Azure ML Workspace
+                        │
+          ┌─────────────┼─────────────┐
+          ↓             ↓             ↓
+     Key Vault       Storage       App Insights
+     🔐 Secrets      📦 Files       📊 Monitoring
+1. random_string
+resource "random_string" "suffix" {
+  length  = 6
+  special = false
+  upper   = false
+}
+
+Why? Creates a random 6-character suffix.
+
+For example:
+If your base name is myvault, adding the 6-character suffix will look like this:
+myvault-**x9f2kb**
+myvault-**7m4pws**
+myvault-**b3r8tv**
+
+Azure requires some resource names, especially Storage Accounts, to be globally unique.
+
+Note: Random suffix = avoid name conflicts.
+
+2. Application Insights
+resource "azurerm_application_insights" "appinsights" {
+  ...
+  application_type = "web"
+}
+
+Why? Monitors your ML application's/workspace-related activity.
+
+It can collect things like:
+
+performance information
+errors
+requests
+telemetry/logging
+
+Note: Application Insights = monitoring and diagnostics. 📊
+
+3. Key Vault
+resource "azurerm_key_vault" "kv" {
+  ...
+  tenant_id = data.azurerm_client_config.current.tenant_id
+}
+
+Why? Provides a secure place to store secrets, keys, and certificates that Azure ML may need.
+
+Think:
+
+Key Vault = secure digital locker 🔐
+
+The tenant_id tells Azure which Entra ID/Azure AD tenant this Key Vault belongs to.
+
+4. Storage Account
+resource "azurerm_storage_account" "mlstorage" {
+  ...
+}
+
+Why? Gives Azure ML a place to store data/artifacts such as:
+
+datasets
+model files
+training outputs
+logs/artifacts
+
+Note: Storage Account = ML files and artifacts. 📦
+
+LRS means Locally Redundant Storage — data is replicated within the same Azure region.
+
+5. Azure ML Workspace
+resource "azurerm_machine_learning_workspace" "mlw" {
+  ...
+}
+
+This is the main Azure Machine Learning environment.
+
+It connects the services above:
+
+Azure ML Workspace
+       │
+       ├── 🔐 Key Vault → secrets
+       ├── 📦 Storage → ML files/artifacts
+       └── 📊 App Insights → monitoring
+
+The:
+
+identity {
+  type = "SystemAssigned"
+}
+
+gives the ML Workspace its own Azure-managed identity, so it can authenticate to other Azure resources without you putting passwords/credentials in your code.
+🧠 Big picture
+
+Your Azure ML setup needs a few supporting services:
+
+                 Azure ML Workspace
+                        🧠
+              ┌─────────┼─────────┐
+              ↓         ↓         ↓
+         🔐 Key Vault  📦 Storage  📊 App Insights
+          Secrets      Files       Monitoring
+
+Think of the ML Workspace as your office.
+
+The other services are things your office needs:
+
+🔐 Key Vault → safe/locker for passwords and secrets
+📦 Storage Account → hard drive/file cabinet for ML files
+📊 Application Insights → CCTV/monitoring system
+🧠 ML Workspace → the main ML environment
+1. random_string
+resource "random_string" "suffix" {
+  length  = 6
+  special = false
+  upper   = false
+}
+
+This generates something like:
+
+a7k29x
+
+Why?
+
+Some Azure resources need unique names, especially Storage Accounts.
+
+So instead of:
+
+stmldev
+
+you get:
+
+stmldeva7k29x
+Does it change every time?
+
+No, not every terraform apply.
+
+Terraform creates the random value and remembers it in its state.
+
+So normally:
+
+First apply → a7k29x
+Next apply  → a7k29x
+Next apply  → a7k29x
+
+It changes if Terraform destroys/recreates that random resource or you explicitly change its configuration.
+
+2. 🔐 Key Vault
+resource "azurerm_key_vault" "kv" {
+
+Think of Key Vault as a secure locker.
+
+It stores sensitive things such as:
+
+Passwords
+API keys
+Secrets
+Certificates
+Encryption keys
+
+Instead of putting:
+
+password = "mypassword123"
+
+inside your Terraform/code, you can store the secret in Key Vault.
+
+Why does Azure ML use it?
+
+Your ML environment may need access to secrets/credentials.
+
+So:
+
+Azure ML
+   ↓
+Key Vault
+   ↓
+🔐 Secrets
+Does Key Vault change every time?
+
+No.
+
+Terraform creates the Key Vault once and keeps managing the same one.
+
+Its name here is:
+
+kv-${var.environment}-${random_string.suffix.result}
+
+If:
+
+environment = dev
+suffix = a7k29x
+
+then:
+
+kv-dev-a7k29x
+3. 📦 Storage Account
+resource "azurerm_storage_account" "mlstorage"
+
+Think of this as cloud storage / a hard drive for your ML project.
+
+Azure ML needs somewhere to put things like:
+
+📊 Datasets
+🤖 Model files
+📄 Training outputs
+📦 ML artifacts
+📝 Logs/files
+
+So:
+
+Azure ML
+   ↓
+Storage Account
+   ↓
+📁 datasets
+📁 models
+📁 training results
+Why LRS?
+account_replication_type = "LRS"
+
+LRS = Locally Redundant Storage.
+
+Basically Azure keeps multiple copies within the same Azure datacenter/region for durability.
+
+For learning/dev:
+
+LRS → cheaper 👍
+4. 📊 Application Insights
+resource "azurerm_application_insights" "appinsights"
+
+This is basically monitoring.
+
+Imagine your ML application is running.
+
+You want to know:
+
+Is it working?
+Are there errors?
+How long are requests taking?
+Is something failing?
+
+Application Insights helps collect that information.
+
+Think:
+
+ML Application
+     ↓
+Application Insights
+     ↓
+📊 Monitoring
+🐛 Errors
+⏱️ Performance
+5. 🧠 Machine Learning Workspace
+
+Finally:
+
+resource "azurerm_machine_learning_workspace" "mlw"
+
+This is the main Azure ML environment.
+
+It connects everything:
+
+             🧠 ML Workspace
+              /     |      \
+             /      |       \
+           🔐      📦       📊
+       Key Vault  Storage  Insights
+
+That's why you see:
+
+application_insights_id = ...
+key_vault_id            = ...
+storage_account_id      = ...
+
+You're basically telling Azure:
+
+"This ML Workspace should use this Key Vault, this Storage Account, and this monitoring service."
+
+6. What is SystemAssigned?
+identity {
+  type = "SystemAssigned"
+}
+
+This gives the ML Workspace its own Azure identity.
+
+Think:
+
+ML Workspace
+      ↓
+"I am ML Workspace"
+      ↓
+Azure identity
+      ↓
+Can access authorized Azure resources
+
+You don't have to manually create a username/password for the workspace.
+
+⭐ The entire file in one picture
+                 Azure
+                  │
+          ┌───────┴────────┐
+          │                │
+      🧠 ML Workspace       │
+          │                │
+    ┌─────┼─────┐          │
+    ↓     ↓     ↓           │
+   🔐    📦    📊           │
+ Key   Storage  App         │
+ Vault  Account Insights    │
+    │     │      │          │
+ Secrets Files Monitoring   │
+
+And:
+
+random_string
+      ↓
+makes names unique..................we created aks............# Generate a random password for the PostgreSQL admin
+resource "random_password" "pg_password" {
+  length           = 16
+  special          = true
+  override_special = "!#$%&*()-_=+[]{}<>:?"
+}
+
+# Private DNS zone required for PostgreSQL Flexible Server private access
+resource "azurerm_private_dns_zone" "pg_dns" {
+  name                = "privatelink.postgres.database.azure.com"
+  resource_group_name = azurerm_resource_group.rg.name
+}
+
+# Link the private DNS zone to our VNet
+resource "azurerm_private_dns_zone_virtual_network_link" "pg_dns_link" {
+  name                  = "pgvnetlink"
+  private_dns_zone_name = azurerm_private_dns_zone.pg_dns.name
+  virtual_network_id    = azurerm_virtual_network.vnet.id
+  resource_group_name   = azurerm_resource_group.rg.name
+}
+
+# PostgreSQL Flexible Server (free tier SKU)
+resource "azurerm_postgresql_flexible_server" "pg" {
+  name                = "pg-${var.environment}-${random_string.suffix.result}"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  administrator_login = "psqladmin"
+  administrator_password = random_password.pg_password.result
+
+  sku_name   = "B_Standard_B1ms"   # Free tier eligible
+  version    = "14"
+  storage_mb = 32768
+
+  delegated_subnet_id = azurerm_subnet.postgresql.id
+  private_dns_zone_id = azurerm_private_dns_zone.pg_dns.id
+
+  tags = {
+    Environment = var.environment
+  }
+}......................resource "azurerm_container_registry" "acr" {
+  name                = "acr${var.environment}${random_string.suffix.result}"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  sku                 = "Basic"
+  admin_enabled       = false   # We'll use managed identity later
+
+  tags = {
+    Environment = var.environment
+  }
+}..............postgresql.........# Generate a random password for the PostgreSQL admin
+resource "random_password" "pg_password" {
+  length           = 16
+  special          = true
+  override_special = "!#$%&*()-_=+[]{}<>:?"
+}
+
+# Private DNS zone required for PostgreSQL Flexible Server private access
+resource "azurerm_private_dns_zone" "pg_dns" {
+  name                = "privatelink.postgres.database.azure.com"
+  resource_group_name = azurerm_resource_group.rg.name
+}
+
+# Link the private DNS zone to our VNet
+resource "azurerm_private_dns_zone_virtual_network_link" "pg_dns_link" {
+  name                  = "pgvnetlink"
+  private_dns_zone_name = azurerm_private_dns_zone.pg_dns.name
+  virtual_network_id    = azurerm_virtual_network.vnet.id
+  resource_group_name   = azurerm_resource_group.rg.name
+}
+
+# PostgreSQL Flexible Server (free tier SKU)
+resource "azurerm_postgresql_flexible_server" "pg" {
+  name                = "pg-${var.environment}-${random_string.suffix.result}"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  administrator_login = "psqladmin"
+  administrator_password = random_password.pg_password.result
+
+  sku_name   = "B_Standard_B1ms"   # Free tier eligible
+  version    = "14"
+  storage_mb = 32768
+
+  delegated_subnet_id = azurerm_subnet.postgresql.id
+  private_dns_zone_id = azurerm_private_dns_zone.pg_dns.id
+
+  tags = {
+    Environment = var.environment
+  }
+}......................then we dod terraform plan and apply..........
