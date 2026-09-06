@@ -21,13 +21,13 @@ resource "azurerm_private_dns_zone_virtual_network_link" "pg_dns_link" {
 
 # PostgreSQL Flexible Server (free tier SKU)
 resource "azurerm_postgresql_flexible_server" "pg" {
-  name                = "pg-${var.environment}-${random_string.suffix.result}"
-  location            = azurerm_resource_group.rg.location
-  resource_group_name = azurerm_resource_group.rg.name
-  administrator_login = "psqladmin"
+  name                   = "pg-${var.environment}-${random_string.suffix.result}"
+  location               = azurerm_resource_group.rg.location
+  resource_group_name    = azurerm_resource_group.rg.name
+  administrator_login    = "psqladmin"
   administrator_password = random_password.pg_password.result
 
-  sku_name   = "B_Standard_B1ms"   # Free tier eligible
+  sku_name   = "B_Standard_B1ms" # Free tier eligible
   version    = "14"
   storage_mb = 32768
 
@@ -40,7 +40,7 @@ resource "azurerm_postgresql_flexible_server" "pg" {
   lifecycle {
     ignore_changes = [zone]
   }
-  
+
   tags = {
     Environment = var.environment
   }

@@ -4,7 +4,7 @@ resource "azurerm_kubernetes_cluster" "aks" {
   resource_group_name = azurerm_resource_group.rg.name
   dns_prefix          = "aks${var.environment}"
 
-   oidc_issuer_enabled = true  
+  oidc_issuer_enabled = true
 
   default_node_pool {
     name                = "default"
@@ -25,8 +25,8 @@ resource "azurerm_kubernetes_cluster" "aks" {
     # Use Azure's networking system for the Kubernetes cluster.
     network_policy = "calico"
     # Calico controls which pods/services are allowed to communicate with each other.
-    service_cidr      = "10.1.0.0/16"
-    dns_service_ip    = "10.1.0.10"
+    service_cidr   = "10.1.0.0/16"
+    dns_service_ip = "10.1.0.10"
   }
 
   tags = {

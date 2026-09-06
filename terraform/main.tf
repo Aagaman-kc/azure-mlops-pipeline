@@ -1,12 +1,12 @@
 # Resource Group: logical container for all resources
 # parent container
 resource "azurerm_resource_group" "rg" {
-  name = var.resource_group_name
+  name     = var.resource_group_name
   location = var.location
-  
+
   tags = {
     Environment = var.environment
-    project = "azure-mlops-pipeline"
+    project     = "azure-mlops-pipeline"
   }
 }
 # azure_resource_group create container where every resource you buiold (like network,database and VM's) resides to help manage, monitor and  delete together
@@ -17,11 +17,11 @@ resource "azurerm_resource_group" "rg" {
 
 # virtual network: the isolated network where all resource will reside
 resource "azurerm_virtual_network" "vnet" {
-  name = var.vnet_name
-  location = azurerm_resource_group.rg.location 
+  name     = var.vnet_name
+  location = azurerm_resource_group.rg.location
   # implicit dependency: create resource group first
   resource_group_name = azurerm_resource_group.rg.name
-  address_space = var.vnet_address_space
+  address_space       = var.vnet_address_space
 
   tags = {
     Environment = var.environment
@@ -34,26 +34,26 @@ resource "azurerm_virtual_network" "vnet" {
 
 # Subnet for AKS cluster
 resource "azurerm_subnet" "aks" {
-  name = "aks-subnet"
-  resource_group_name = azurerm_resource_group.rg.name
+  name                 = "aks-subnet"
+  resource_group_name  = azurerm_resource_group.rg.name
   virtual_network_name = azurerm_virtual_network.vnet.name
-  address_prefixes = [var.subnet_aks_prefix]
+  address_prefixes     = [var.subnet_aks_prefix]
 }
 
 # subnet for azure machine learning
 resource "azurerm_subnet" "ml" {
-    name = "ml-subnet"
-    resource_group_name = azurerm_resource_group.rg.name
-    virtual_network_name = azurerm_virtual_network.vnet.name
-    address_prefixes = [var.subnet_ml_prefix]
+  name                 = "ml-subnet"
+  resource_group_name  = azurerm_resource_group.rg.name
+  virtual_network_name = azurerm_virtual_network.vnet.name
+  address_prefixes     = [var.subnet_ml_prefix]
 }
 
 # subent for azure postgresql database
 resource "azurerm_subnet" "postgresql" {
-  name = "postgresql-subnet"
-  resource_group_name = azurerm_resource_group.rg.name
+  name                 = "postgresql-subnet"
+  resource_group_name  = azurerm_resource_group.rg.name
   virtual_network_name = azurerm_virtual_network.vnet.name
-  address_prefixes = [var.subnet_pg_prefix]
+  address_prefixes     = [var.subnet_pg_prefix]
 
   delegation {
     name = "fs"
