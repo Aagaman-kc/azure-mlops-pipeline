@@ -11,10 +11,14 @@ variable "environment" {
 variable "resource_group_name" {
   description = "name of resource group"
   type        = string
+  default     = "rg-mlops-dev"
+
 }
 variable "vnet_name" {
   description = "Name of the virtual network"
   type        = string
+  default     = "vnet-mlops-dev"
+
 }
 variable "vnet_address_space" {
   description = "address space for vnet"
