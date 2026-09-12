@@ -5,23 +5,27 @@ from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, precision_score, recall_score
 
+MODEL_NAME = "iris-classifier"
+TRACKING_URI = "azureml://southeastasia.api.azureml.ms/mlflow/v1.0/subscriptions/7d5c342f-6747-4ff7-b08c-e11900a922e8/resourceGroups/rg-mlops-dev/providers/Microsoft.MachineLearningServices/workspaces/mlw-dev-v3"
+
+
 def main():
-    # Point to Azure ML tracking server
+    mlflow.set_tracking_uri(TRACKING_URI)
+    mlflow.set_experiment("iris-experiment")
 
-    # Enable autologging (optional)
-    mlflow.sklearn.autolog()
-
-    # Load data
     data = load_iris()
     X, y = data.data, data.target
 
-    # Split
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42
+    )
 
-    # Parameters
-    params = {"n_estimators": 100, "max_depth": 5, "random_state": 42}
+    params = {
+        "n_estimators": 100,
+        "max_depth": 5,
+        "random_state": 42,
+    }
 
-    # Start run
     with mlflow.start_run() as run:
         mlflow.log_params(params)
 
@@ -37,7 +41,17 @@ def main():
         mlflow.log_metric("precision", precision)
         mlflow.log_metric("recall", recall)
 
-        mlflow.sklearn.log_model(model, "model")
+        # Log the model with an input example so the signature is inferred
+        mlflow.sklearn.log_model(
+            sk_model=model,
+            artifact_path="model",
+            registered_model_name=MODEL_NAME,
+            input_example=X_train[:5],
+        )
+
+        print(f"Run ID: {run.info.run_id}")
+        print(f"Accuracy: {accuracy:.4f}")
+
 
 if __name__ == "__main__":
     main()

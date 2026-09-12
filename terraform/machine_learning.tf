@@ -42,7 +42,7 @@ resource "azurerm_storage_account" "mlstorage" {
 
 # Azure Machine Learning Workspace
 resource "azurerm_machine_learning_workspace" "mlw" {
-  name                    = "mlw-${var.environment}-v2"
+  name                    = "mlw-${var.environment}-v3"
   location                = azurerm_resource_group.rg.location
   resource_group_name     = azurerm_resource_group.rg.name
   application_insights_id = azurerm_application_insights.appinsights.id # using 3 resource i.e. 1. application insifh
