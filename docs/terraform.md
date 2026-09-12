@@ -25,7 +25,7 @@ Resource Group: rg-mlops-dev (Southeast Asia)
 
 ### `variables.tf`
 - Defines all input variables with defaults
-- `resource_group_name` and `vnet_name` have no defaults (must be provided via `terraform.tfvars`)
+- `resource_group_name` defaults to `rg-mlops-dev`, `vnet_name` defaults to `vnet-mlops-dev` (added for CI — previously required `terraform.tfvars`)
 - Location defaults to `southeastasia` (required for Azure for Students subscription)
 - CIDR blocks use a /16 VNet carved into three /24 subnets
 
@@ -59,6 +59,12 @@ Resource Group: rg-mlops-dev (Southeast Asia)
 **Resolution:** Skip provider registration with:
 ```powershell
 $env:ARM_SKIP_PROVIDER_REGISTRATION = "true"
+```
+
+Also set in CI workflow as environment variable:
+```yaml
+env:
+  ARM_SKIP_PROVIDER_REGISTRATION: true
 ```
 
 ### 3. Device Code Login

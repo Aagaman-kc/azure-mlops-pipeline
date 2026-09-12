@@ -327,10 +327,173 @@ VNet: 10.0.0.0/16
 
 ---
 
+## Infrastructure Changes: Workspace Rename & Compute Cluster
+
+### ML Workspace Rename to v2
+
+**Problem:** After destroying resources, `terraform apply` failed because `mlw-dev` was soft-deleted:
+```
+A machine learning workspace with name 'mlw-dev' already exists in resource group 'rg-mlops-dev'
+```
+
+Azure ML workspaces are soft-deleted — the name is reserved for 30 days. The `az ml workspace purge` command wasn't recognized in the Terraform environment.
+
+**Resolution:** Renamed workspace to `mlw-dev-v2` in `machine_learning.tf`:
+```hcl
+resource "azurerm_machine_learning_workspace" "mlw" {
+  name = "mlw-dev-v2"
+  ...
+}
+```
+
+**Lesson:** Use unique names for iterative development, or purge immediately:
+```powershell
+az ml workspace purge --name mlw-dev --resource-group rg-mlops-dev
+```
+
+### Compute Cluster Issues
+
+Created a compute cluster in `compute_cluster.tf`:
+```hcl
+resource "azurerm_machine_learning_compute_cluster" "cpu_cluster" {
+  name                          = "cpu-cluster"
+  vm_size                       = "Standard_B2s_v2"
+  scale_settings {
+    min_node_count                       = 0
+    max_node_count                       = 1
+    scale_down_nodes_after_idle_duration = "PT5M"
+  }
+}
+```
+
+**Two issues encountered:**
+
+1. **VM size not allowed:** `Standard_B2s_v2` is not supported for Azure ML compute in Southeast Asia. Azure ML compute has different VM size restrictions than regular VMs or AKS.
+
+2. **Quota exceeded:** 0 vCPUs available for ML compute. Azure ML compute quota is **separate** from AKS and general VM quotas. Student subscriptions often have very limited (or zero) ML compute vCPU quota.
+
+**Resolution:** Skipped compute cluster. Training done locally with MLflow.
+
+**Lesson:** Check ML compute quota before provisioning:
+```powershell
+az ml compute list-skus --location southeastasia -o table
+```
+
+---
+
+## Local MLflow Training
+
+Since Azure ML compute quota is unavailable, training is done locally with MLflow experiment tracking.
+
+### File: `ml/train.py`
+
+```python
+import mlflow
+import mlflow.sklearn
+from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, precision_score, recall_score
+
+def main():
+    mlflow.sklearn.autolog()
+
+    data = load_iris()
+    X, y = data.data, data.target
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+    params = {"n_estimators": 100, "max_depth": 5, "random_state": 42}
+
+    with mlflow.start_run() as run:
+        mlflow.log_params(params)
+        model = RandomForestClassifier(**params)
+        model.fit(X_train, y_train)
+
+        y_pred = model.predict(X_test)
+        accuracy = accuracy_score(y_test, y_pred)
+        precision = precision_score(y_test, y_pred, average="weighted")
+        recall = recall_score(y_test, y_pred, average="weighted")
+
+        mlflow.log_metric("accuracy", accuracy)
+        mlflow.log_metric("precision", precision)
+        mlflow.log_metric("recall", recall)
+        mlflow.sklearn.log_model(model, "model")
+
+if __name__ == "__main__":
+    main()
+```
+
+### Running Training
+
+```powershell
+# Install dependencies
+pip install mlflow scikit-learn
+
+# Run training (logs to local mlruns/ directory)
+python ml/train.py
+
+# Launch MLflow UI (use --workers 1 on Windows to avoid socket errors)
+mlflow ui --workers 1
+
+# View at http://127.0.0.1:5000
+```
+
+### What Was Tracked
+
+| Metric | Value | Description |
+|--------|-------|-------------|
+| accuracy | ~0.97 | Overall correctness |
+| precision | ~0.97 | Weighted precision across classes |
+| recall | ~0.97 | Weighted recall across classes |
+
+| Param | Value |
+|-------|-------|
+| n_estimators | 100 |
+| max_depth | 5 |
+| random_state | 42 |
+
+### MLflow Tracking URI Notes
+
+Initially tried Azure ML tracking server but it failed. Removed the Azure tracking URI and used MLflow's default local tracking (`mlruns/` directory). This is a valid zero-cost alternative for learning experiment tracking.
+
+When Azure ML compute becomes available, switch back to remote tracking:
+```python
+mlflow.set_tracking_uri("azureml://eastus.api.azureml.ms/mlflow/v1.0/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.MachineLearningServices/workspaces/mlw-dev-v2")
+```
+
+---
+
+## Cost Management
+
+After recreation, ran Azure cost analysis:
+
+| Resource | Monthly Cost | Notes |
+|----------|-------------|-------|
+| VNet | ~$0.07 | No data transfer |
+| Storage Account | ~$0.01 | Minimal usage |
+| AKS Cluster | ~$0.00 | Not running (stopped) |
+| Key Vault | ~$0.00 | Standard tier, no operations |
+| PostgreSQL | ~$0.00 | B_Standard_B1ms (free tier eligible) |
+| **Total** | **~$1.07** | Month-to-date |
+
+**Decision:** Destroyed all resources after validation. Resources can be recreated with `terraform apply` when needed.
+
+```powershell
+# Cleanup
+az group delete --name rg-mlops-dev --yes --no-wait
+
+# If state lock error occurs:
+Remove-Item .terraform.tfstate.lock.info -Force
+terraform destroy
+```
+
+---
+
 ## Next Steps
 
-1. **AKS → ACR integration** — Configure AKS to pull images from ACR using managed identity
-2. **Azure ML Compute** — Create compute cluster in `ml-subnet` for training jobs
-3. **CI/CD pipeline** — GitHub Actions to build Docker image, push to ACR, deploy to AKS
-4. **PostgreSQL database creation** — Connect and create application database
-5. **Monitoring** — Wire Application Insights + AKS logs to a dashboard
+1. **Request ML compute quota** — Open support request for vCPU quota in Southeast Asia
+2. **AKS → ACR integration** — Configure AKS to pull images from ACR using managed identity
+3. **Azure ML Compute** — Create compute cluster after quota is approved
+4. **CI/CD pipeline** — GitHub Actions to build Docker image, push to ACR, deploy to AKS
+5. **PostgreSQL database creation** — Connect and create application database
+6. **Monitoring** — Wire Application Insights + AKS logs to a dashboard

@@ -1,0 +1,23 @@
+$schema: https://azuremlschemas.azureedge.net/latest/pipelineJob.schema.json
+type: pipeline
+
+display_name: iris-training-pipeline
+experiment_name: mlops-iris
+description: "Train a RandomForest on Iris dataset and log with MLflow"
+
+inputs:
+  # No inputs for this simple example
+
+outputs:
+  # No outputs
+
+jobs:
+  train_job:
+    type: command
+    compute: azureml:cpu-cluster   # Name of your compute cluster
+    command: >-
+      python train.py
+    environment:
+      image: mcr.microsoft.com/azureml/openmpi4.1.0-ubuntu20.04:latest
+      conda_file: conda.yml
+    code: .   # The directory containing train.py and conda.yml
