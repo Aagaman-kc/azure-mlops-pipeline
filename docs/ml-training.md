@@ -329,6 +329,22 @@ xgboost<=2.1.1
 az group delete --name rg-mlops-dev --yes --no-wait
 ```
 
+### `terraform destroy` vs `az group delete`
+
+| Aspect | `terraform destroy` | `az group delete` |
+|--------|--------------------|--------------------|
+| Correctness | Proper IaC way | Brute force |
+| Speed | Slower (resource by resource) | Faster (whole RG at once) |
+| State file | Updated cleanly — knows nothing exists | Becomes stale — thinks resources still exist |
+| Soft-delete | Workspace still soft-deleted (Azure does that regardless) | Same — still soft-deleted |
+| Failure modes | Can fail midway (Key Vault purge protection, AKS stopped state) | Almost never fails |
+
+**When to use which:**
+- `terraform destroy` when you want clean state for the next `terraform apply`
+- `az group delete` when you just want everything gone fast and don't care about state (e.g., end of a learning session, cleanup before bed)
+
+**Gotcha:** If you use `az group delete`, your Terraform state still references resources that no longer exist. Next `terraform plan` will show them as "to destroy" but they're already gone. Fix: `terraform refresh` or just `terraform apply` (Terraform handles missing resources gracefully).
+
 ---
 
 ## Skills Demonstrated

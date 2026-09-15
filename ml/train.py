@@ -3,11 +3,14 @@ import mlflow.sklearn
 from sklearn.datasets import load_iris
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
+import os
 from sklearn.metrics import accuracy_score, precision_score, recall_score
 
 MODEL_NAME = "iris-classifier"
-TRACKING_URI = "azureml://southeastasia.api.azureml.ms/mlflow/v1.0/subscriptions/7d5c342f-6747-4ff7-b08c-e11900a922e8/resourceGroups/rg-mlops-dev/providers/Microsoft.MachineLearningServices/workspaces/mlw-dev-v3"
-
+TRACKING_URI = os.environ.get(
+    "MLFLOW_TRACKING_URI",
+    "azureml://southeastasia.api.azureml.ms/mlflow/v1.0/subscriptions/7d5c342f-6747-4ff7-b08c-e11900a922e8/resourceGroups/rg-mlops-dev/providers/Microsoft.MachineLearningServices/workspaces/mlw-dev-v4",
+)
 
 def main():
     mlflow.set_tracking_uri(TRACKING_URI)
@@ -54,4 +57,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main()  

@@ -42,12 +42,14 @@ resource "azurerm_storage_account" "mlstorage" {
 
 # Azure Machine Learning Workspace
 resource "azurerm_machine_learning_workspace" "mlw" {
-  name                    = "mlw-${var.environment}-v3"
+  name                    = "mlw-${var.environment}-v4"
   location                = azurerm_resource_group.rg.location
   resource_group_name     = azurerm_resource_group.rg.name
   application_insights_id = azurerm_application_insights.appinsights.id # using 3 resource i.e. 1. application insifh
   key_vault_id            = azurerm_key_vault.kv.id                     # 2. key vault
   storage_account_id      = azurerm_storage_account.mlstorage.id        # 3. ml_storage
+  public_network_access_enabled = true
+
 
   identity {
     type = "SystemAssigned"
