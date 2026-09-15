@@ -662,6 +662,127 @@ The model (RandomForestClassifier) and all metrics/params are logged to the loca
 
 ---
 
+## Training Workflow (`.github/workflows/train.yml`)
+
+Automates ML training via GitHub Actions using the same OIDC setup.
+
+### Architecture
+
+```
+GitHub Repository
+│
+├── .github/workflows/train.yml
+│   └── Triggers: push to main (ml/**) or manual
+│       └── Steps:
+│           ├── Checkout code
+│           ├── Setup Python 3.11
+│           ├── Install pinned dependencies (ml/requirements.txt)
+│           ├── Azure Login via OIDC
+│           └── python ml/train.py (with MLFLOW_TRACKING_URI from secret)
+│
+GitHub Secrets:
+├── AZURE_CLIENT_ID        (same as terraform workflow)
+├── AZURE_TENANT_ID        (same as terraform workflow)
+├── AZURE_SUBSCRIPTION_ID  (same as terraform workflow)
+└── MLFLOW_TRACKING_URI    (new — workspace-specific)
+```
+
+### File: `.github/workflows/train.yml`
+
+```yaml
+name: Train Model
+
+on:
+  workflow_dispatch:        # manual trigger from GitHub UI
+  push:
+    branches: [ main ]
+    paths:
+      - 'ml/**'             # only run when training code changes
+
+permissions:
+  id-token: write           # required for OIDC
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r ml/requirements.txt
+
+      - name: Azure Login via OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Train and register model
+        env:
+          MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+        run: |
+          python ml/train.py
+```
+
+### Key Configuration
+
+| Setting | Value | Why |
+|---------|-------|-----|
+| `timeout-minutes: 20` | 20 minutes | Training should finish in 1-2 min; prevents hangs |
+| `paths: ['ml/**']` | Only ml/ changes | Avoids retraining on Terraform or docs changes |
+| `workflow_dispatch` | Manual trigger | Allows on-demand training from GitHub UI |
+| `MLFLOW_TRACKING_URI` | GitHub secret | Decouples code from workspace name |
+
+### Adding MLFLOW_TRACKING_URI Secret
+
+```powershell
+# Get the tracking URI
+az ml workspace show --name mlw-dev-v4 --resource-group rg-mlops-dev --query mlflow_tracking_uri -o tsv
+# Output: azureml://southeastasia.api.azureml.ms/mlflow/v1.0/subscriptions/.../workspaces/mlw-dev-v4
+
+# Add to GitHub: Settings → Secrets and variables → Actions → New repository secret
+# Name: MLFLOW_TRACKING_URI
+# Value: (paste the URI)
+```
+
+### Pinned Dependencies (`ml/requirements.txt`)
+
+```
+mlflow==2.16.2
+azureml-mlflow==1.62.0.post6
+scikit-learn==1.5.1
+xgboost==2.1.1
+pandas==2.3.3
+numpy
+```
+
+**Why pin?** Cloud runners install latest versions by default. MLflow 3.x uses different API endpoints than 2.x. Azure ML's MLflow plugin only supports specific version ranges. Unpinned = broken CI.
+
+---
+
+## Complete Workflow Summary
+
+| Workflow | File | Trigger | Purpose |
+|----------|------|---------|---------|
+| Terraform Validate | `terraform-validate.yml` | Push/PR to main | Validate IaC on every change |
+| Train Model | `train.yml` | Push to main (ml/**) or manual | Automated ML training |
+
+Both workflows use the same OIDC federated credentials — no secrets stored except the three Azure identity values and the MLflow tracking URI.
+
+---
+
 ## Next Steps
 
 1. **Re-enable Terraform fmt check** — Fix all formatting issues and uncomment the step

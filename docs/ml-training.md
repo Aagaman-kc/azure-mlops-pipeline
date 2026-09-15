@@ -360,13 +360,145 @@ az group delete --name rg-mlops-dev --yes --no-wait
 
 ---
 
-## Next Steps (Phase C)
+## Phase C — GitHub Actions Automated Training
 
-Automate the same `train.py` via GitHub Actions using the OIDC setup we already built. On push to main:
+**Goal:** Automate the same `train.py` via GitHub Actions using OIDC. On push to main, the pipeline trains and registers the model without manual intervention.
 
-1. Authenticate to Azure via OIDC
-2. Install pinned dependencies
-3. Run `python ml/train.py`
-4. Model gets registered in Azure ML
+### What Changed
 
-This closes the loop on the MLOps pipeline — no manual step required.
+1. **Workspace renamed to v4** — `mlw-dev-v3` was soft-deleted (14-day lock). Renamed to `mlw-dev-v4` in `machine_learning.tf:45`.
+
+2. **Public network access enabled** — Added `public_network_access_enabled = true` to `machine_learning.tf:51`. This fixes the "restricted resource from unauthorized network location" error at the source.
+
+3. **Pinned dependencies in `ml/requirements.txt`** — Cloud runners install latest versions by default, which break Azure ML integration. Pins prevent this:
+
+```
+mlflow==2.16.2
+azureml-mlflow==1.62.0.post6
+scikit-learn==1.5.1
+xgboost==2.1.1
+pandas==2.3.3
+numpy
+```
+
+4. **Refactored `train.py` to use environment variable** — Decouples code from workspace name:
+
+```python
+TRACKING_URI = os.environ.get(
+    "MLFLOW_TRACKING_URI",
+    "azureml://southeastasia.api.azureml.ms/mlflow/v1.0/subscriptions/.../workspaces/mlw-dev-v4",
+)
+```
+
+5. **Created `.github/workflows/train.yml`** — Training workflow:
+
+```yaml
+name: Train Model
+
+on:
+  workflow_dispatch:        # manual trigger from GitHub UI
+  push:
+    branches: [ main ]
+    paths:
+      - 'ml/**'             # only run when training code changes
+
+permissions:
+  id-token: write           # required for OIDC
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r ml/requirements.txt
+
+      - name: Azure Login via OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Train and register model
+        env:
+          MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+        run: |
+          python ml/train.py
+```
+
+6. **Added `MLFLOW_TRACKING_URI` as GitHub secret** — Retrieved via:
+
+```powershell
+az ml workspace show --name mlw-dev-v4 --resource-group rg-mlops-dev --query mlflow_tracking_uri -o tsv
+```
+
+### Verified Output
+
+```
+Successfully registered model 'iris-classifier'.
+Created version '1' of model 'iris-classifier'.
+Run ID: 49b074c7-af76-42e1-ae8e-a40dee07bc2c
+Accuracy: 1.0000
+```
+
+Model visible in Azure ML Studio under experiment `iris-experiment`. Model `iris-classifier` v1 registered.
+
+### Verify
+
+```powershell
+# Check workspace details
+az ml workspace show --name mlw-dev-v4 --resource-group rg-mlops-dev --query "{name:name, publicAccess:public_network_access, uri:mlflow_tracking_uri}" -o json
+
+# List registered models
+az ml model list --workspace-name mlw-dev-v4 --resource-group rg-mlops-dev --query "[].{Name:name, Version:version, Created:creation_context.created_at}" -o table
+```
+
+### The Full Loop
+
+```
+git push
+   ↓
+GitHub Actions triggers
+   ↓
+OIDC auth (no secrets stored)
+   ↓
+pip install pinned deps
+   ↓
+python ml/train.py
+   ↓
+MLflow logs to Azure ML
+   ↓
+Model registers as new version
+   ↓
+Visible in ML Studio
+```
+
+Zero manual intervention after `git push`. That's a real, working MLOps pipeline.
+
+---
+
+## Skills Demonstrated
+
+- **MLflow experiment tracking** — params, metrics, artifact logging (local + remote)
+- **MLflow model registry** — registering models, versioning, stage transitions
+- **Version vs stage/alias distinction** — immutable versions vs movable pointers
+- **Azure ML integration** — tracking URI, MLflow plugin, DefaultAzureCredential
+- **Version pinning** — managing compatible dependency versions across local/cloud
+- **Selective infrastructure apply** — `-target` for cost control during development
+- **Debugging state mismatches** — soft-delete, pip corruption, API version conflicts
+- **Azure ML network security** — public network access defaults, CLI flags for enabling browser access
+- **GitHub Actions CI/CD** — OIDC auth, automated training, pinned dependencies
+- **Environment variable decoupling** — code works locally and in CI without changes

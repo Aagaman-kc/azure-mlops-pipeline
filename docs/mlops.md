@@ -329,27 +329,42 @@ VNet: 10.0.0.0/16
 
 ## Infrastructure Changes: Workspace Rename & Compute Cluster
 
-### ML Workspace Rename to v2
+### ML Workspace Rename (v1 → v2 → v3 → v4)
 
-**Problem:** After destroying resources, `terraform apply` failed because `mlw-dev` was soft-deleted:
-```
-A machine learning workspace with name 'mlw-dev' already exists in resource group 'rg-mlops-dev'
-```
+**Problem:** Azure ML workspaces are soft-deleted — the name is reserved for 14 days after destroy. Each iteration required a new name.
 
-Azure ML workspaces are soft-deleted — the name is reserved for 30 days. The `az ml workspace purge` command wasn't recognized in the Terraform environment.
+**Resolution history:**
+- `mlw-dev` → `mlw-dev-v2` (first soft-delete)
+- `mlw-dev-v2` → `mlw-dev-v3` (second soft-delete)
+- `mlw-dev-v3` → `mlw-dev-v4` (third soft-delete, current)
 
-**Resolution:** Renamed workspace to `mlw-dev-v2` in `machine_learning.tf`:
+Current workspace name in `machine_learning.tf:45`:
 ```hcl
 resource "azurerm_machine_learning_workspace" "mlw" {
-  name = "mlw-dev-v2"
+  name = "mlw-${var.environment}-v4"
   ...
 }
 ```
 
-**Lesson:** Use unique names for iterative development, or purge immediately:
+**Lesson:** Use unique names with version suffixes for iterative development, or purge immediately:
 ```powershell
 az ml workspace purge --name mlw-dev --resource-group rg-mlops-dev
 ```
+
+### Public Network Access
+
+**Problem:** Azure ML defaults `public_network_access_enabled = false`. The Python script worked (used `az login` identity), but browser access from home IP was blocked with "restricted resource from unauthorized network".
+
+**Resolution:** Added `public_network_access_enabled = true` to `machine_learning.tf:51`:
+```hcl
+resource "azurerm_machine_learning_workspace" "mlw" {
+  name = "mlw-${var.environment}-v4"
+  ...
+  public_network_access_enabled = true
+}
+```
+
+**Lesson:** For dev environments, enable public network access at the infrastructure level. For production, use private endpoints and VNet integration.
 
 ### Compute Cluster Issues
 

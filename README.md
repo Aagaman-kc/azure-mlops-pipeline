@@ -8,12 +8,13 @@ End-to-end MLOps infrastructure on Azure, built with Terraform.
 |-------|--------|---------|
 | Terraform Networking | Done | VNet + 3 subnets (AKS, ML, PostgreSQL) |
 | AKS Cluster | Done | Standard_B2s_v2, Azure CNI + Calico, OIDC enabled |
-| Azure ML Workspace | Done | ML workspace (v2) + Key Vault + Storage + App Insights |
+| Azure ML Workspace | Done | ML workspace (v2) v4 + Key Vault + Storage + App Insights |
 | ACR | Done | Basic tier, managed identity auth |
 | PostgreSQL | Done | Flexible Server, private access, delegated subnet |
 | CI/CD Pipeline | Done | GitHub Actions + Azure OIDC, Terraform validate on push/PR |
 | Local MLflow | Done | Iris classification, local experiment tracking |
 | MLflow Model Registry | Done | Local + Azure ML, model registration, versioning, stage promotion |
+| Automated Training | Done | GitHub Actions + OIDC, pinned deps, MLflow remote tracking |
 | Monitoring & Logging | Upcoming | Application Insights dashboards |
 | Cloud ML Compute | Upcoming | Pending quota increase for Azure ML compute |
 
@@ -24,7 +25,7 @@ Detailed notes for each component are in [`docs/`](./docs/):
 - [Terraform](./docs/terraform.md) - IaC setup, networking, issues resolved
 - [MLOps Infrastructure](./docs/mlops.md) - AKS, Azure ML, ACR, PostgreSQL setup, MLflow training, cost management
 - [CI/CD Pipeline](./docs/cicd.md) - GitHub Actions + Azure OIDC, federated credentials, workflow fixes, timeout & provider registration issues
-- [ML Training & Model Registry](./docs/ml-training.md) - MLflow local + Azure ML tracking, model registration, versioning, 10 errors resolved
+- [ML Training & Model Registry](./docs/ml-training.md) - MLflow local + Azure ML tracking, model registration, versioning, GitHub Actions automated training, 11 errors resolved
 
 ## Problems We Hit → What They Taught Us
 
